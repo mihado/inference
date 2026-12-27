@@ -19,7 +19,9 @@ x-voice: &voice
     HF_TOKEN: ${HF_TOKEN:-}
     MODEL_VOICE: ${MODEL_VOICE:-openbmb/VoxCPM2}
   volumes:
-    - ${HF_CACHE:-$HOME/.hf-cache}:/data
+    # Its own cache variable, defaulting to the shared one, so a voice-only
+    # cache does not change every other service's mount.
+    - ${VOICE_HF_CACHE:-${HF_CACHE:-$HOME/.hf-cache}}:/data
     # Optional precomputed VoxCPM2 voice profiles (precompute_custom_voice.py).
     - ${VOICE_DIR:-$HOME/.vllm-omni/voices}:/voices:ro
   healthcheck:

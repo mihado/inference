@@ -60,21 +60,26 @@ down-all: ## stop and remove EVERY profile, plus every ad-hoc slot
 	if [ -n "$$ids" ]; then docker rm -f $$ids; else echo "no ad-hoc slots"; fi
 
 up-rerankers: ## start the default stack plus the four bake-off rerankers (GPU 0)
-	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f compose.rerankers.yml --profile rerankers up -d --build
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f compose.rerankers.yml --profile rerankers up -d
 
 down-rerankers: ## stop and remove the bake-off rerankers only
 	docker compose -f compose.rerankers.yml --profile rerankers down
 
 up-qwen-embed: ## start the default stack plus the Qwen3 embedder pair
-	docker compose -f compose.yml -f compose.qwen-embed.yml --profile qwen-embed up -d --build
+	docker compose -f compose.yml -f compose.qwen-embed.yml --profile qwen-embed up -d
 
 down-qwen-embed: ## stop and remove the Qwen3 embedder pair only
 	docker compose -f compose.qwen-embed.yml --profile qwen-embed down
 
 # One profile's up/down pair; every Python profile shares the shape, so the
-# six pairs call these instead of repeating the compose flags.
+# six pairs call these instead of repeating the compose flags. Build only the
+# profile's own service(s) so `up` never rebuilds/recreates the router.
+define build-py
+docker compose -f compose.yml -f $(1)/compose.$(1).yml $(call py-profiles,$(1)) build $(1)$(if $(filter 2,$(CONCURRENCY)), $(1)-b)
+endef
 define up-py
-GPU_EXTRAS=$(GPU) GPU_EXTRAS_B=$(GPU_B) docker compose -f compose.yml -f $(1)/compose.$(1).yml $(call py-profiles,$(1)) up -d --build
+$(call build-py,$(1))
+GPU_EXTRAS=$(GPU) GPU_EXTRAS_B=$(GPU_B) docker compose -f compose.yml -f $(1)/compose.$(1).yml $(call py-profiles,$(1)) up -d
 endef
 define down-py
 docker compose -f $(1)/compose.$(1).yml --profile $(1) --profile $(1)-b down
@@ -117,7 +122,8 @@ down-julia: ## stop and remove the Julia-1 service, both replicas
 	$(call down-py,julia)
 
 up-voice: ## start the default stack plus the VoxCPM2 voice service (vLLM-Omni, one GPU)
-	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f voice/compose.voice.yml --profile voice up -d --build
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f voice/compose.voice.yml --profile voice build voice
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f voice/compose.voice.yml --profile voice up -d
 
 down-voice: ## stop and remove the voice service
 	docker compose -f voice/compose.voice.yml --profile voice down
