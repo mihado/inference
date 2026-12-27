@@ -6,7 +6,7 @@ ROUTER_URL ?= http://localhost:$(ROUTER_PORT)
 include ollama/ollama.mk
 
 # Every compose file; only the "all" targets name them.
-COMPOSE_ALL := docker compose -f compose.yml -f compose.rerankers.yml -f laya/compose.laya.yml -f agentjev/compose.agentjev.yml -f ollama/compose.ollama.yml -f jina/compose.jina.yml -f jina-embed/compose.jina-embed.yml -f omnijev/compose.omnijev.yml -f julia/compose.julia.yml -f compose.qwen-embed.yml
+COMPOSE_ALL := docker compose -f compose.yml -f compose.rerankers.yml -f laya/compose.laya.yml -f agentjev/compose.agentjev.yml -f ollama/compose.ollama.yml -f jina/compose.jina.yml -f jina-embed/compose.jina-embed.yml -f omnijev/compose.omnijev.yml -f julia/compose.julia.yml -f voice/compose.voice.yml -f compose.qwen-embed.yml
 
 # Concurrency is instances per Python profile, not workers: CONCURRENCY=2 adds
 # the profile's second replica (-b) on the other card, with its own port; the
@@ -115,6 +115,12 @@ up-julia: ## start the default stack plus the Julia-1 service (CONCURRENCY=2: se
 
 down-julia: ## stop and remove the Julia-1 service, both replicas
 	$(call down-py,julia)
+
+up-voice: ## start the default stack plus the VoxCPM2 voice service (vLLM-Omni, one GPU)
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f voice/compose.voice.yml --profile voice up -d --build
+
+down-voice: ## stop and remove the voice service
+	docker compose -f voice/compose.voice.yml --profile voice down
 
 status: ## live model of each server
 	scripts/model.sh status
