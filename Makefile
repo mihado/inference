@@ -6,7 +6,7 @@ ROUTER_URL ?= http://localhost:$(ROUTER_PORT)
 include ollama/ollama.mk
 
 # Every compose file; only the "all" targets name them.
-COMPOSE_ALL := docker compose -f compose.yml -f compose.rerankers.yml -f laya/compose.laya.yml -f agentjev/compose.agentjev.yml -f ollama/compose.ollama.yml -f jina/compose.jina.yml -f jina-embed/compose.jina-embed.yml -f omnijev/compose.omnijev.yml -f julia/compose.julia.yml -f voice/compose.voice.yml -f compose.qwen-embed.yml
+COMPOSE_ALL := docker compose -f compose.yml -f compose.rerankers.yml -f laya/compose.laya.yml -f agentjev/compose.agentjev.yml -f ollama/compose.ollama.yml -f jina/compose.jina.yml -f jina-embed/compose.jina-embed.yml -f omnijev/compose.omnijev.yml -f julia/compose.julia.yml -f voice/compose.voice.yml -f chatterbox/compose.chatterbox.yml -f vieneu/compose.vieneu.yml -f compose.qwen-embed.yml
 
 # Concurrency is instances per Python profile, not workers: CONCURRENCY=2 adds
 # the profile's second replica (-b) on the other card, with its own port; the
@@ -127,6 +127,20 @@ up-voice: ## start the default stack plus the VoxCPM2 voice service (vLLM-Omni, 
 
 down-voice: ## stop and remove the voice service
 	docker compose -f voice/compose.voice.yml --profile voice down
+
+up-chatterbox: ## start the default stack plus the Chatterbox service (English, vLLM-Omni, one GPU)
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f chatterbox/compose.chatterbox.yml --profile chatterbox build chatterbox
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f chatterbox/compose.chatterbox.yml --profile chatterbox up -d
+
+down-chatterbox: ## stop and remove the chatterbox service
+	docker compose -f chatterbox/compose.chatterbox.yml --profile chatterbox down
+
+up-vieneu: ## start the default stack plus the VieNeu service (Vietnamese, one GPU)
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f vieneu/compose.vieneu.yml --profile vieneu build vieneu
+	GPU_EXTRAS=$(GPU) docker compose -f compose.yml -f vieneu/compose.vieneu.yml --profile vieneu up -d
+
+down-vieneu: ## stop and remove the vieneu service
+	docker compose -f vieneu/compose.vieneu.yml --profile vieneu down
 
 status: ## live model of each server
 	scripts/model.sh status

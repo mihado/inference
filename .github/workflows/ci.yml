@@ -48,7 +48,7 @@ jobs:
       - name: Python lint (ruff)
         run: |
           uv tool install ruff
-          ruff check py-common agentjev jina jina-embed julia laya omnijev
+          ruff check py-common agentjev jina jina-embed julia laya omnijev vieneu
 
   cve:
     name: CVE scan
