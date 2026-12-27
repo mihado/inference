@@ -1,0 +1,50 @@
+name: inference
+
+# The `voice` profile: VoxCPM2 speech synthesis served by vLLM-Omni (own Python
+# runtime, not TEI). The router cannot route speech, so this service carries no
+# tei.backend label and is reached on its own port, bound to localhost. One
+# GPU, no second replica. See voice/README.md.
+#
+#   docker compose -f compose.yml -f voice/compose.voice.yml --profile voice up -d --build
+#   make up-voice / make down-voice
+
+x-voice: &voice
+  build:
+    context: .
+    dockerfile: voice/Dockerfile
+  restart: unless-stopped
+  environment:
+    HUGGINGFACE_HUB_CACHE: /data
+    # Authenticates Hub downloads when set; public models work without it.
+    HF_TOKEN: ${HF_TOKEN:-}
+    MODEL_VOICE: ${MODEL_VOICE:-openbmb/VoxCPM2}
+  volumes:
+    # Its own cache variable, defaulting to the shared one, so a voice-only
+    # cache does not change every other service's mount.
+    - ${VOICE_HF_CACHE:-${HF_CACHE:-$HOME/.hf-cache}}:/data
+    # Optional precomputed VoxCPM2 voice profiles (precompute_custom_voice.py).
+    - ${VOICE_DIR:-$HOME/.vllm-omni/voices}:/voices:ro
+  healthcheck:
+    test:
+      [
+        "CMD-SHELL",
+        "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/health')\" || exit 1",
+      ]
+    interval: 30s
+    timeout: 10s
+    retries: 5
+    start_period: 900s
+
+services:
+  voice:
+    <<: *voice
+    profiles: ["voice"]
+    ports:
+      - "127.0.0.1:${PORT_VOICE:-8086}:80"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_EXTRAS:-0}"]
+              capabilities: [gpu]

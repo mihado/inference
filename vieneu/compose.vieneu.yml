@@ -1,0 +1,53 @@
+name: inference
+
+# The `vieneu` profile: VieNeu v3 Turbo (Vietnamese) behind a thin FastAPI
+# wrapper around Vieneu.infer_batch. No tei.backend label: the router cannot
+# route speech, so it is reached on its own port, bound to localhost. One GPU,
+# no second replica. See vieneu/README.md.
+#
+#   docker compose -f compose.yml -f vieneu/compose.vieneu.yml --profile vieneu up -d --build
+#   make up-vieneu / make down-vieneu
+
+x-vieneu: &vieneu
+  build:
+    context: .
+    dockerfile: vieneu/Dockerfile
+  restart: unless-stopped
+  environment:
+    HUGGINGFACE_HUB_CACHE: /data
+    # Authenticates Hub downloads when set; public models work without it.
+    HF_TOKEN: ${HF_TOKEN:-}
+    MODEL_VIENEU: ${MODEL_VIENEU:-vieneu-v3-turbo}
+    VIENEU_GPU_MEMORY_FRACTION: ${VIENEU_GPU_MEMORY_FRACTION:-0.35}
+    # Cap CPU threads: ollamaus is also the CI box.
+    OMP_NUM_THREADS: ${SPEECH_CPU_THREADS:-2}
+    MKL_NUM_THREADS: ${SPEECH_CPU_THREADS:-2}
+    OPENBLAS_NUM_THREADS: ${SPEECH_CPU_THREADS:-2}
+  volumes:
+    # Its own cache variable, defaulting to the shared one, so a vieneu-only
+    # cache does not change every other service's mount.
+    - ${VIENEU_HF_CACHE:-${HF_CACHE:-$HOME/.hf-cache}}:/data
+  healthcheck:
+    test:
+      [
+        "CMD-SHELL",
+        "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/health')\" || exit 1",
+      ]
+    interval: 30s
+    timeout: 10s
+    retries: 5
+    start_period: 300s
+
+services:
+  vieneu:
+    <<: *vieneu
+    profiles: ["vieneu"]
+    ports:
+      - "127.0.0.1:${PORT_VIENEU:-8088}:80"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_EXTRAS:-0}"]
+              capabilities: [gpu]

@@ -18,6 +18,9 @@ flowchart TB
     bakeoff["bake-off rerankers · TEI<br/>bge · ms-marco<br/>gte-multilingual · granite<br/>8096-8099<br/>GPU 0 only, no replica"]
     dec["decision services · Python<br/>8041-8048<br/>omnijev /v1/systemone<br/>julia /v1/predict<br/>laya /v1/decisions<br/>agentjev /api/evaluate"]
     jina["jina · jina-embed<br/>Python · 8092-8095<br/>non-commercial<br/>eval only, never serve"]
+    voice["voice · 8086<br/>vLLM-Omni<br/>VoxCPM2 speech<br/>no label"]
+    chatterbox["chatterbox · 8087<br/>vLLM-Omni<br/>Chatterbox<br/>no label"]
+    vieneu["vieneu · 8088<br/>PyTorch<br/>VieNeu<br/>no label"]
   end
 
   subgraph default_stack["default stack — make up"]
@@ -36,16 +39,19 @@ flowchart TB
   router --> voyage
   client --> router
   client -.->|"direct, not routed"| ollama
+  client -.->|"direct, not routed"| voice
+  client -.->|"direct, not routed"| chatterbox
+  client -.->|"direct, not routed"| vieneu
 
   classDef entry fill:#e6eefa,stroke:#3a5a8a
   classDef core fill:#e7f4e9,stroke:#3a7d44
   classDef extra fill:#f6f1e4,stroke:#8a7a3a
   class client,router entry
   class reranker,voyage core
-  class qwen,bakeoff,dec,jina,ollama extra
+  class qwen,bakeoff,dec,jina,voice,chatterbox,vieneu,ollama extra
 ```
 
-Every backend port binds to `127.0.0.1`, so `8100` is the only way in from off-box. A port pair is one replica per GPU and the router alternates between them.
+Every routed backend port binds to `127.0.0.1`, so `8100` is the only way in to them from off-box. A port pair is one replica per GPU and the router alternates between them.
 
 An advertised path routes only to the backends that advertised it, so a Python service answers its own surface while TEI and vLLM, which omit `paths`, take the router's static set.
 
@@ -82,6 +88,9 @@ Five services start by default: `router`, plus a pair for each of the two models
 | `jina-embed` | `jina-embed/compose.jina-embed.yml` | `jina-embed` (own Python runtime, non-commercial) | 8093 | 0 |
 | `omnijev` | `omnijev/compose.omnijev.yml` | `omnijev` (own Python runtime, Apache-2.0) | 8041 | 0 |
 | `julia` | `julia/compose.julia.yml` | `julia` (own Python runtime, Apache-2.0) | 8047 | 0 |
+| `voice` | `voice/compose.voice.yml` | `voice` (own Python runtime, vLLM-Omni) | 8086 | 0 |
+| `chatterbox` | `chatterbox/compose.chatterbox.yml` | `chatterbox` (own Python runtime, vLLM-Omni) | 8087 | 0 |
+| `vieneu` | `vieneu/compose.vieneu.yml` | `vieneu` (own Python runtime) | 8088 | 0 |
 | `ollama` | `ollama/compose.ollama.yml` | `ollama` (own runtime, beside the router, no label) | 11434 | 1 |
 
 | Target | Effect |
@@ -94,10 +103,13 @@ Five services start by default: `router`, plus a pair for each of the two models
 | `make up-jina-embed` / `make down-jina-embed` | the Jina embedder (non-commercial, local dev) |
 | `make up-omnijev` / `make down-omnijev` | the OmniJev decision service (Apache-2.0) |
 | `make up-julia` / `make down-julia` | the Julia-1 decision service (Apache-2.0) |
+| `make up-voice` / `make down-voice` | the VoxCPM2 voice service (vLLM-Omni) |
+| `make up-chatterbox` / `make down-chatterbox` | the Chatterbox English speech service (vLLM-Omni) |
+| `make up-vieneu` / `make down-vieneu` | the VieNeu Vietnamese speech service |
 | `make up-ollama` / `make down-ollama` | the Ollama GGUF runner (reference only) |
 | `make up-all` / `make down-all` | every profile, everything |
 
-Port bands, so each kind of server lives in its own mental space: 8001–8004 embeds, 8021–8022 rerankers, 8041–8048 decision services, 8080–8099 optionals and ad-hoc slots (the non-commercial `jina` pair lives here too: 8095/8094 and 8093/8092; pinned top-down from 8099, ad-hoc bottom-up from 8080), 8100 router.
+Port bands, so each kind of server lives in its own mental space: 8001–8004 embeds, 8021–8022 rerankers, 8041–8048 decision services, 8080–8099 optionals and ad-hoc slots (the non-commercial `jina` pair lives here too: 8095/8094 and 8093/8092; speech: `voice` 8086, `chatterbox` 8087, `vieneu` 8088; pinned top-down from 8099, ad-hoc bottom-up from 8080), 8100 router.
 
 Each `up-*` starts the default stack as well, so one command always leaves a router in front of what it started. Each `down-*` removes only its own profile's services — the router and the default models keep running. `make up-all` does not fit this box: every profile defaults to GPU 0, against `voyage-embed`'s half-card reservation — bring profiles up selectively instead. `GPU=` moves a profile's services to another card (`make up-laya GPU=1`); empty means each profile's default. The compose command underneath, for the rerankers profile:
 
@@ -106,9 +118,9 @@ docker compose -f compose.yml -f compose.rerankers.yml \
   --profile rerankers up -d --build
 ```
 
-Every Python profile takes a second replica on the other card, with an adjacent port pair: `omnijev` 8041/8042, `laya` 8043/8044, `agentjev` 8045/8046, `julia` 8047/8048, `jina-embed` 8093/8092, `jina` 8095/8094. `make up-omnijev CONCURRENCY=2` enables the `-b` service (default `CONCURRENCY=1` keeps one instance), and the router alternates requests between each pair — the same `-b` shape the default stack uses.
+Every Python profile except the single-GPU speech profiles (`voice`, `chatterbox`, `vieneu`) takes a second replica on the other card, with an adjacent port pair: `omnijev` 8041/8042, `laya` 8043/8044, `agentjev` 8045/8046, `julia` 8047/8048, `jina-embed` 8093/8092, `jina` 8095/8094. `make up-omnijev CONCURRENCY=2` enables the `-b` service (default `CONCURRENCY=1` keeps one instance), and the router alternates requests between each pair — the same `-b` shape the default stack uses. The speech profiles are single-instance on one GPU.
 
-Every profiled service carries the `tei.backend=1` label, so the router finds it with no config change — `make models` is the live union. Use the rerankers profile to compare rerankers with one another and with the paid APIs.
+Every profiled service the router serves carries the `tei.backend=1` label, so the router finds it with no config change — `make models` is the live union. `ollama` and the speech profiles (`voice`, `chatterbox`, `vieneu`) sit beside the router and carry no label. Use the rerankers profile to compare rerankers with one another and with the paid APIs.
 
 ## Quick start
 
@@ -189,6 +201,9 @@ Each optional service documents itself beside its compose file:
 - [Jina](jina/README.md) — the listwise reranker plus the `jina-embed` embedder sibling (`jina` and `jina-embed` profiles, ports 8095 and 8093). Non-commercial weights: local dev and eval only.
 - [OmniJev](omnijev/README.md) — the omni-modal decision model (`omnijev` profile, GPU 0, port 8041). Typed questions about one image with calibrated probabilities and explicit abstention; Apache-2.0, the one decision service that may serve.
 - [Julia](julia/README.md) — the decision model (`julia` profile, GPU 0, port 8047). The named-question interface on a 144.3M mmBERT-small encoder — text-only, CPU-capable, Apache-2.0.
+- [Voice](voice/README.md) — VoxCPM2 speech synthesis on vLLM-Omni (`voice` profile, GPU 0, port 8086, one GPU). No router label: clients call its `/v1/audio/speech` directly.
+- [Chatterbox](chatterbox/README.md) — Chatterbox Original (English) on vLLM-Omni (`chatterbox` profile, GPU 0, port 8087, one GPU). No router label: clients call `/v1/audio/speech` directly.
+- [VieNeu](vieneu/README.md) — VieNeu v3 Turbo (Vietnamese) on its own PyTorch runtime (`vieneu` profile, GPU 0, port 8088, one GPU). No router label: clients call `/speak` directly.
 - [Ollama](ollama/README.md) — the GGUF runner beside the router (port 11434, no discovery). Reference only.
 
 ## Measured results
